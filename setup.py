@@ -151,6 +151,12 @@ libraries = []
 CC_FLAGS = []
 NVCC_FLAGS = []
 
+# Add conda environment include directory if it exists
+if "CONDA_PREFIX" in os.environ:
+    conda_include = os.path.join(os.environ["CONDA_PREFIX"], "include")
+    if os.path.exists(conda_include):
+        include_dirs.append(conda_include)
+
 if CPU_ONLY:
     print("--------------------------------")
     print("| WARNING: CPU_ONLY build set  |")
@@ -311,6 +317,7 @@ ext_modules = [
     Extension(
         name="MinkowskiEngineBackend._C",
         sources=[*[str(SRC_PATH / src_file) for src_file in SRC_FILES], *BIND_FILES],
+        define_macros=[('NVTX_DISABLE', None)],
         extra_compile_args={"cxx": CC_FLAGS, "nvcc": NVCC_FLAGS},
         libraries=libraries,
     ),

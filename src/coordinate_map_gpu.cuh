@@ -136,9 +136,15 @@ public:
       LOG_DEBUG("Reserve map of",
                 compute_hash_table_size(size, m_hashtable_occupancy),
                 "for concurrent_unordered_map of size", size);
-      m_map = map_type::create(
+      // Explicitly use std:: namespace to avoid CUDA 12.8 cuda::std conflict
+      auto map_ptr = map_type::create(
           compute_hash_table_size(size, m_hashtable_occupancy),
           m_unused_element, m_unused_key, m_hasher, m_equal, m_map_allocator);
+      // Convert unique_ptr to shared_ptr: get deleter before release
+      auto deleter = map_ptr.get_deleter();
+      map_type* raw_ptr = map_ptr.release();
+      // Use explicit std:: qualification to avoid cuda::std conflict
+      m_map = ::std::shared_ptr<map_type>(raw_ptr, deleter);
       LOG_DEBUG("Done concurrent_unordered_map creation");
       CUDA_TRY(cudaStreamSynchronize(0));
       m_capacity = size;

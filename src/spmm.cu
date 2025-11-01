@@ -24,6 +24,15 @@
  * Networks", CVPR'19 (https://arxiv.org/abs/1904.08755) if you use any part
  * of the code.
  */
+// Include Thrust headers first to avoid namespace conflicts
+#include <thrust/sort.h>
+#include <thrust/reduce.h>
+#include <thrust/execution_policy.h>
+#include <thrust/system/cuda/execution_policy.h>
+#include <thrust/device_ptr.h>
+#include <thrust/iterator/zip_iterator.h>
+#include <thrust/tuple.h>
+
 #include "gpu.cuh"
 #include "math_functions.cuh"
 
@@ -232,15 +241,15 @@ torch::Tensor coo_spmm(torch::Tensor const &rows, torch::Tensor const &cols,
       CUDA_CHECK(cudaMemcpy(sorted_val_ptr, values_ptr, nnz * sizeof(scalar_t),
                             cudaMemcpyDeviceToDevice));
 
-      THRUST_CHECK(thrust::sort_by_key(thrust::device,            //
-                                       sorted_row_ptr,            // key begin
-                                       sorted_row_ptr + nnz,      // key end
-                                       thrust::make_zip_iterator( // value begin
-                                           thrust::make_tuple(    //
-                                               sorted_col_ptr,    //
-                                               sorted_val_ptr     //
-                                               )                  //
-                                           )));
+      THRUST_CHECK(::thrust::sort_by_key(::thrust::device,            //
+                                          sorted_row_ptr,            // key begin
+                                          sorted_row_ptr + nnz,      // key end
+                                          ::thrust::make_zip_iterator( // value begin
+                                              ::thrust::make_tuple(    //
+                                                  sorted_col_ptr,    //
+                                                  sorted_val_ptr     //
+                                                  )                  //
+                                              )));
       LOG_DEBUG("sorted row", cudaDeviceSynchronize());
     } else {
       sorted_row_ptr = row_indices_ptr;
@@ -480,10 +489,10 @@ coo_spmm_average(torch::Tensor const &rows, torch::Tensor const &cols,
     CUDA_CHECK(cudaMemcpy(sorted_col_ptr, col_indices_ptr,
                           nnz * sizeof(th_int_type), cudaMemcpyDeviceToDevice));
 
-    THRUST_CHECK(thrust::sort_by_key(thrust::device,       //
-                                     sorted_row_ptr,       // key begin
-                                     sorted_row_ptr + nnz, // key end
-                                     sorted_col_ptr));
+    THRUST_CHECK(::thrust::sort_by_key(::thrust::device,       //
+                                       sorted_row_ptr,       // key begin
+                                       sorted_row_ptr + nnz, // key end
+                                       sorted_col_ptr));
 
     /////////////////////////////////////////////////////////////////////////
     // Create vals
@@ -498,8 +507,9 @@ coo_spmm_average(torch::Tensor const &rows, torch::Tensor const &cols,
     int num_unique_keys;
     try {
       // reduce by key
-      auto end = thrust::reduce_by_key(
-          thrust::device,                                // policy
+      // Use thrust::device for CUDA device execution
+      auto end = ::thrust::reduce_by_key(
+          ::thrust::device,                                // execution policy
           sorted_row_ptr,                                // key begin
           sorted_row_ptr + nnz,                          // key end
           reinterpret_cast<scalar_t *>(ones.data_ptr()), // value begin
